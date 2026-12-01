@@ -26,6 +26,14 @@ stow omarchy          # WITH folding — see "theme must be a directory link"
 **Not stowed here:** `home` (would replace Omarchy's `.bashrc`), `hyprland`,
 `noctalia`, `niri`, `kitty`, `alacritty`, `gtk`, `systemd` (KDE/Plasma drop-ins).
 
+**Candidate from master (2026-12-01), not stowed yet:** `claude`
+(`stow --no-folding claude`). It holds `~/.claude/bin/claude-pane` and its
+SessionStart hook. With it, the `claude()` function in `.zshrc` resumes the
+same claude session per zellij pane after a reboot. Without it, `claude()`
+falls back to plain `claude`, so nothing breaks. The package also holds the
+output styles, skills and `statusline.sh`: check them against this machine
+before stowing. See master `docs/problems.md` → "claude-pane".
+
 ### Theme must be a directory link (tried & fixed 2026-11-25)
 
 `omarchy theme set` stages a user theme with `cp -r ~/.config/omarchy/themes/<name>/*`.

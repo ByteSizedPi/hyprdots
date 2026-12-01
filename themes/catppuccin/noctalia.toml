@@ -52,7 +52,6 @@ widget.audio_visualizer.mirrored = false
 widget.audio_visualizer.reversed = true
 widget.audio_visualizer.width = 147
 widget.battery.display_mode = "graphic"
-widget.bluetooth.show_label = true
 widget.clock.anchor = true
 widget.clock.capsule = true
 widget.clock.color = "on_surface"

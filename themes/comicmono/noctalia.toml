@@ -46,7 +46,6 @@ widget.active_window.max_length = 400
 widget.active_window.min_length = 0
 widget.active_window.title_scroll = "on_hover"
 widget.battery.display_mode = "graphic"
-widget.bluetooth.show_label = true
 widget.clock.anchor = true
 widget.clock.capsule = true
 widget.clock.color = "on_surface"

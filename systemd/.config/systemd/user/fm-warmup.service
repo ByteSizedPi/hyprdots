@@ -1,0 +1,23 @@
+# Warm Network (GVfs) and GoogleDrive (rclone) after login, in the background,
+# so the first click in a file manager does not stall. See
+# ~/dotfiles/scripts/fm-warmup/warmup.sh and docs/problems.md.
+#
+# Nice=19 + IOSchedulingClass=idle: the job only uses CPU and disk time that
+# nothing else wants. Type=oneshot without RemainAfterExit: it runs once per
+# login and exits. The GVfs backends it starts stay up afterwards.
+
+[Unit]
+Description=Warm file manager remote locations (Network, GoogleDrive)
+After=rclone-gdrive.service gvfs-daemon.service graphical-session.target
+Wants=rclone-gdrive.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/dotfiles/scripts/fm-warmup/warmup.sh
+Nice=19
+IOSchedulingClass=idle
+CPUSchedulingPolicy=idle
+TimeoutStartSec=10min
+
+[Install]
+WantedBy=default.target

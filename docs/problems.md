@@ -8,6 +8,126 @@ Status key: 🟥 OPEN · 🟧 MITIGATED (worked around, root cause unsolved) · 
 
 ---
 
+## 🟧 Bar: Bluetooth and mic only when active, glyph-only volume and brightness, 2026-12-01
+
+**Goal:** show Bluetooth and the microphone only when active. Show the device
+name only on hover. Remove the percentage from volume and brightness. Use 3
+icons (0 %, between, 100 %) for volume and brightness.
+
+**Done (noctalia-git 5.6.0, commit 9821cc3), in
+`~/.local/state/noctalia/settings.toml`** (backup `settings.toml.bak-20261201-bar`):
+
+```toml
+# [bar.default]
+center = [ "cpu", "brightness", "clock", "volume", "microphone", "ram" ]
+end = [ "group:g1", "bluetooth", "network", "battery", "session" ]
+
+[widget.bluetooth]
+hide_when_no_connected_device = true   # hidden until a device connects
+peek = true                            # device alias slides out on hover
+show_label = true
+
+[widget.brightness]
+show_label = false
+
+[widget.microphone]
+type = "volume"
+device = "input"
+hide_when_inactive = true              # shown only while an app captures audio
+show_label = false
+
+[widget.volume]
+show_label = false
+```
+
+Option names come from the source at that commit
+(`src/shell/bar/widgets/*_widget_definition.cpp`). `noctalia config validate`
+passed (6 old warnings only).
+
+**Theme surface:** `scripts/desktop-theme/keys.conf` now excludes
+`widget.{bluetooth,brightness,volume,microphone}.*`. These keys are behaviour,
+so a theme switch must not strip them. `widget.bluetooth.show_label` was removed
+from all 5 `themes/*/noctalia.toml` files, because `merge` refuses a theme that
+sets a non-theme key. A dry-run `merge` with catppuccin kept all 9 keys.
+
+**Limits of the built-in widgets (not solved):**
+- Volume and mic: the label can only be the percentage. The device name shows
+  only in the hover tooltip (`Volume` + `Device` rows). Peek cannot show it.
+- Volume glyphs are fixed in `src/pipewire/audio_glyphs.cpp`: `volume-mute`
+  (muted or 0 %), `volume-low` (< 40 %), `volume-high` (>= 40 %). There is no
+  separate 100 % icon.
+- Brightness glyphs are fixed in `brightness_widget.cpp`: `brightness-low`
+  (< 40 %), `brightness-high`. Only 2 icons. `[brightness] minimum_brightness`
+  is 0.1, so 0 % does not occur.
+- The `glyph` option on volume replaces every non-mute glyph with one glyph. It
+  cannot give 3 thresholds.
+- The plugin API (`docs/plugin-api.json`) has no volume or brightness access. A
+  3-threshold plugin widget would have to poll `wpctl` / `brightnessctl` and
+  re-implement scroll and click.
+
+---
+
+## 🟥 File manager hangs on first open of Network or GoogleDrive after login, 2026-12-01
+
+**Symptom:** The first click on **Network** or **GoogleDrive** after boot or
+login freezes the file manager long enough for the "not responding" dialog.
+Later clicks are instant. Seen in Dolphin before, and in Luciole.
+
+**Facts (verified 2026-12-01, warm session):**
+- GoogleDrive is not mounted on demand. `rclone-gdrive.service` mounts it at
+  login with `--vfs-refresh` and `--dir-cache-time 1000h`. On the 2026-11-23
+  login the mount took 36 s to become ready (10:27:05 → 10:27:41).
+- GVfs is not running at login. `gvfs-daemon.service` started only when the
+  first file manager asked for it (13:10:19 on 2026-12-01). `gvfsd-network`,
+  `gvfsd-dnssd` and `gvfsd-wsdd` started on the first Network open (13:16:51).
+- Warm timings: `stat -f`, `ls` of `~/GoogleDrive` < 0.01 s. `gio list network:///`
+  in a fresh private D-Bus (cold gvfsd) took 0.11 s. So the GIO CLI does not
+  reproduce the hang. The stall is somewhere in the file manager's first GVfs
+  or volume-monitor calls, or in the first 36 s while rclone is not ready.
+  **Not proven** which.
+
+**Tried:** `fm-warmup.service` (systemd stow package) runs
+`scripts/fm-warmup/warmup.sh` once per login at `Nice=19`, idle CPU and IO.
+The script waits for the network, starts the GVfs volume monitors, spawns the
+network backends, and reads the top two levels of `~/GoogleDrive`. It logs
+each step's time. Result: pending the next login.
+
+**Next step:** After the next login, run `journalctl --user -u fm-warmup -b`.
+If a step took seconds there, that step is the cold cost. If all steps are fast
+and the file manager still hangs, the stall is inside the file manager.
+
+---
+
+## 🟩 Folders opened in kitty instead of a file manager, 2026-12-01
+
+**Symptom:** Apps (for example Zen) could not open a folder in a file manager.
+
+**Cause (verified):** `~/.config/mimeapps.list` had no default for
+`inode/directory`. The system list in `/usr/share/applications/mimeinfo.cache`
+names `kitty-open.desktop` first (`kitty +open %U`), so kitty won.
+
+**Tried, WORKED:** `xdg-mime default org.kde.dolphin.desktop inode/directory`.
+This command writes the line into `~/.config/mimeapps.list` (not stowed).
+Later the same day the user chose Luciole instead:
+`xdg-mime default dev.noctalia.luciole.desktop inode/directory`.
+
+**Luciole theming (SOLVED 2026-12-01):** Luciole reads
+`~/.config/luciole/colors.toml`. Noctalia's built-in `luciole` template writes
+that file. `noctalia-5.4.1` (Fedora `updates`) does not ship the template.
+Fix: `sudo dnf swap noctalia noctalia-git` (copr `lionheartp/Hyprland`,
+5.6.0^21.9821cc3), add `"luciole"` to `builtin_ids` in
+`~/.local/state/noctalia/settings.toml` (backup `settings.toml.bak-20261201`),
+restart Noctalia. Noctalia then wrote `colors.toml`. Luciole Color Scheme must
+stay **Auto** (no `color_scheme` key). Swap back to `noctalia` when Fedora ships
+5.6. Note: Hyprland's Lua config rejects `hyprctl dispatch exec ...`. Use
+`hyprctl dispatch 'hl.dsp.exec_cmd("noctalia --daemon")'`.
+
+**Note:** Dolphin also owns `org.freedesktop.FileManager1` on D-Bus. The file
+open/save dialog is a different path: the portal (KDE in Plasma, GTK in
+Hyprland). The portal path was not changed.
+
+---
+
 ## 🟧 Zen opened an empty new profile after the 1.25 upgrade, 2026-12-01
 
 **Symptom:** After `dnf upgrade` (2026-12-01 00:46 SAST, `zen-browser`
@@ -1194,6 +1314,18 @@ child started with `hl.dsp.exec_cmd` gets
 `/home/jj/.local/bin:/home/jj/bin:/usr/local/bin:/usr/bin`. A zellij server
 that is already running keeps its old PATH until it restarts.
 
+**Claude panes no longer need the PATH fix (2026-12-01):** inside zellij, the
+`claude()` function in `home/.zshrc` starts claude through
+`~/.claude/bin/claude-pane KEY` (stow package `claude`). Zellij saves and
+resurrects that absolute path, not `claude`. The wrapper finds the claude
+binary itself (PATH, then `~/.local/bin`, `~/.claude/local`,
+`~/.npm-global/bin`), so a bare server PATH does not matter. The wrapper also
+resumes the same claude session per pane (see "claude-pane: resume the same
+session per zellij pane" below). The environment.d file and the
+`environment.lua` PATH prepend stay for other `~/.local/bin` tools.
+`dotfiles-path.conf` now uses `${HOME}`, not `/home/jj` (checked with the
+environment-d generator).
+
 **Separately, still open (not fixed by the above):** resize-induced duplicate
 prompt lines / scrollback corruption with the two-line `bira` prompt. Confirmed
 upstream zellij bug, not kitty- or Alacritty-specific — reproduces with
@@ -2367,3 +2499,55 @@ That resize then hits the open upstream resize/redraw bug (see "zellij
 resurrection" entry, zellij#3675). Inferred, not reproduced. Candidate fix:
 `serialize_pane_viewport false`, set 2026-11-29 (not yet tested on a resurrection). Ctrl+L failing to clear and a
 cursor/input mismatch are not explained yet.
+
+---
+
+## 🟩 claude-pane: resume the same session per zellij pane
+**Goal:** after a reboot, pressing Enter on a resurrected claude pane resumes
+the claude session that pane had, not a new one.
+
+**How (2026-12-01):**
+- Zellij saves the foreground command line of each pane (confirmed in a test
+  session: a bash script that does not `exec` is saved as
+  `bash <script> <args>`, not as its child process).
+- `claude()` in `home/.zshrc` runs `~/.claude/bin/claude-pane <uuid>` inside
+  zellij. Subcommands and `-p`/`-h`/`-v` bypass it.
+- `claude-pane` passes `--settings` with a SessionStart hook
+  (`~/.claude/hooks/claude-pane-record.sh`). The hook writes the session id and
+  cwd to `~/.local/state/claude-pane/<uuid>` on start, `/clear` and `/resume`.
+  Nothing goes in `~/.claude/settings.json`, so a new machine needs only
+  `stow claude home` and a normal claude install.
+- On the next run, `claude-pane` runs `claude --resume <id>`. If the id is
+  invalid, the transcript is gone, or resume exits 1, it starts a new session.
+
+**Tried / didn't work:**
+- `zellij action new-pane --in-place --pane-id <id>` works for a normal pane
+  but zellij ignored it for panes inside a stack (no pane created). Adding a
+  pane with `--stacked --tab-id <id> --start-suspended` works.
+- `--no-focus` with `--stacked` still moved the focus in the stack.
+
+**Note:** `claude/.claude/bin` and `claude/.claude/hooks` match `.claude` in
+`.gitignore`, so they need `git add -f`.
+
+---
+
+## 🟩 2026-12-01 pull from the Omarchy MacBook (commits 24a37b9, 3c66c15, 59cf0f5)
+Applied the steps that `347ffe9` put in `CLAUDE.md`, then removed that section.
+- **zsh package move:** `~/.zshrc` and
+  `~/.oh-my-zsh/custom/themes/bira-status.zsh-theme` were dangling links into
+  `home/`. Removed both links, `stow --no-folding zsh`, `stow -R home`.
+  `scripts/stow-audit.sh`: linked 383, drifted 0, not stowed 0.
+  `alias i sup` gives the dnf5/dnf versions.
+- **SUPER+Z:** `hyprctl binds` shows SUPER+Z = `toggle_special` only. SUPER+S
+  has no binding. No `hyprctl reload` (Hyprland reloads on file change).
+- **espanso:** after `systemctl --user restart espanso`, the detection and
+  inject workers log `L=us`. The daemon still logs one
+  `WARN keyboard layout watcher couldn't determine active layout`. Harmless:
+  the workers use the explicit layout. Unit left on the wait-loop, as the
+  steps said.
+- **Not merged to master on purpose:** the `theme` lines in
+  `zellij/.config/zellij/config.kdl` differ per machine (`noctalia` here,
+  `omarchy` on the MacBook) and the `noctalia-theme-applied` stamp changes on
+  every theme apply. Do not commit the stamp: it conflicts on every merge of
+  master into `omarchy`.
+
