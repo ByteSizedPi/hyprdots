@@ -224,7 +224,9 @@ that block at login. Nothing outside the repo; no `SYSTEM.md` entry. See
 
 ## Stow packages
 `alacritty, btop, dolphin, environment, espanso, home, hyprland, kitty, noctalia, nvim,
-systemd, zellij, zen` — each `stow <pkg>` symlinks into `$HOME`.
+systemd, zellij, zen, zsh` — each `stow <pkg>` symlinks into `$HOME`.
+`zsh` (`.zshrc`, `bira-status` theme) is its own package so the Omarchy MacBook
+can stow it without `home`; `.zshrc` picks dnf vs Omarchy aliases per host.
 Not packages (never `stow` these): `docs`, `scripts`, `themes`.
 
 **`scripts/stow-audit.sh` checks they're all actually linked.** A file that stops
