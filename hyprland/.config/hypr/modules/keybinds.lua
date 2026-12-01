@@ -110,8 +110,9 @@ for i = 1, 10 do
 end
 
 -- Scratchpad
-hl.bind(mainMod .. " + S", hl.dsp.workspace.toggle_special("zellij"))
--- SUPER+A: unbound since 2026-10-07. Reach jjserver with ssh from SUPER+S.
+hl.bind(mainMod .. " + Z", hl.dsp.workspace.toggle_special("zellij"))
+-- SUPER+S: unbound since 2026-12-01 (zellij moved to SUPER+Z, same key as the Omarchy MacBook).
+-- SUPER+A: unbound since 2026-10-07. Reach jjserver with ssh from SUPER+Z.
 hl.bind(mainMod .. " + Y", hl.dsp.workspace.toggle_special("youtube"))
 hl.bind(mainMod .. " + B", hl.dsp.workspace.toggle_special("beeper"))
 

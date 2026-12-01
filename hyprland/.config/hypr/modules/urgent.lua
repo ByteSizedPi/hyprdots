@@ -3,7 +3,7 @@
 --
 -- An app marks its window urgent when it wants attention: Beeper on a new
 -- message, a terminal on a bell. Hyprland only shows that on the window itself,
--- and a scratchpad (SUPER+S / Y / B) is hidden most of the time, so the signal
+-- and a scratchpad (SUPER+Z / Y / B) is hidden most of the time, so the signal
 -- was never seen. This hook sends a desktop notification (shown by Noctalia)
 -- that names the app and the key that opens it.
 --
@@ -11,7 +11,7 @@
 -- Only one notification per window until it is focused again, so a chatty app
 -- cannot flood the screen.
 
-local keys = { zellij = "SUPER+S", youtube = "SUPER+Y", beeper = "SUPER+B" }
+local keys = { zellij = "SUPER+Z", youtube = "SUPER+Y", beeper = "SUPER+B" }
 local notified = {}
 
 local function shell_quote(s)
