@@ -69,6 +69,12 @@ nothing while in move mode. Every other mode toggles on its own key.
 **Tried:** changed the move-mode exit bind from Ctrl+h to Ctrl+y, so Ctrl+y
 toggles. Not yet confirmed that this removes the double press.
 
+**2026-11-29:** `config.kdl` no longer uses `clear-defaults=true`. The keybinds
+block is now zellij defaults plus a short override list (Ctrl y move mode,
+move-mode `[` `]`, tmux mode removed). A pty test in a throwaway session showed
+Ctrl y enters MOVE and a second Ctrl y returns to NORMAL. The break-pane double
+press is not retested.
+
 **Not verified:** why the first Ctrl+y is lost. Two hypotheses (zellij 0.45.1):
 (a) the client stays in move mode after BreakPane* and the new tab's status bar
 shows a stale "normal". (b) the client is in normal mode, the first Ctrl+y
@@ -2346,3 +2352,18 @@ Not a zellij bug.
 **Tried:** nothing yet. Candidate fixes: `post_command_discovery_hook` in
 `config.kdl` to rewrite the serialized command (untested), or turn pane frames
 back on so the hint shows.
+
+**Related: prompt lands mid-screen or at the bottom after resurrection
+(diagnosed 2026-11-29, not fixed).** `serialize_pane_viewport true` in
+`config.kdl` makes zellij save each shell pane's viewport to
+`~/.cache/zellij/contract_version_1/session_info/main/initial_contents_N`. Each
+file holds the full viewport height (54 lines, most of them blank padding).
+On resurrection zellij replays those 54 lines into the pane, then starts zsh.
+The new two-line `bira` prompt therefore prints below the replayed lines, a
+few lines down or at the very bottom. `initial_contents_4` shows the old
+prompt lines saved above the padding. Verified by reading the files. Ctrl+C on
+a held command pane closes it, so the sibling pane in the same split resizes.
+That resize then hits the open upstream resize/redraw bug (see "zellij
+resurrection" entry, zellij#3675). Inferred, not reproduced. Candidate fix:
+`serialize_pane_viewport false`, set 2026-11-29 (not yet tested on a resurrection). Ctrl+L failing to clear and a
+cursor/input mismatch are not explained yet.
