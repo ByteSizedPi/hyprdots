@@ -314,6 +314,28 @@ new profile directory, and remove its `[ProfileN]` section from
 
 ---
 
+## 🟩 Links opened in Firefox, not Zen, after the 1.25 upgrade, 2026-12-01
+
+**Symptom:** `xdg-settings get default-web-browser` returned
+`org.mozilla.firefox.desktop`. Links opened in Firefox.
+
+**Cause (verified):** `~/.config/mimeapps.list` named `zen-browser.desktop` for
+http, https, chrome, html and xhtml. The Zen 1.25 package does not ship that
+file. The package ships `/usr/share/applications/app.zen_browser.zen.desktop`.
+xdg skipped the missing entry and used Firefox.
+
+**Tried, WORKED:**
+`xdg-settings set default-web-browser app.zen_browser.zen.desktop`, then
+`sed -i 's/=zen-browser\.desktop/=app.zen_browser.zen.desktop/g' ~/.config/mimeapps.list`.
+`xdg-mime query default x-scheme-handler/https` and `text/html` now return
+`app.zen_browser.zen.desktop`. `~/.config/mimeapps.list` is not stowed.
+
+**Next time:** After a browser upgrade, if links open in the wrong browser,
+compare the names in `~/.config/mimeapps.list` with
+`ls /usr/share/applications`.
+
+---
+
 ## 🟩 `hyprctl deprecated-config` flags `on_created_empty` (3 rules), 2026-11-23
 
 **Symptom:** Hyprland 0.57.2 `hyprctl deprecated-config` printed one warning
