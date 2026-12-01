@@ -2,11 +2,11 @@
 --
 -- These are `on_created_empty` rules, so the command runs the first time the
 -- scratchpad is summoned and never again — the session persists across toggles.
--- Bound to SUPER+S / SUPER+Y / SUPER+B in modules/keybinds.lua.
+-- Bound to SUPER+Z / SUPER+Y / SUPER+B in modules/keybinds.lua.
 
 local terminal = require("lib.terminal")
 
--- zellij: special workspace SUPER+S, monocle layout, ONE window on launch.
+-- zellij: special workspace SUPER+Z, monocle layout, ONE window on launch.
 --   local  this machine, session `main`, normal theme.
 -- Monocle makes every window fill the workspace. SUPER+Tab / SUPER+SHIFT+Tab
 -- cycle the windows (modules/layouts.lua).

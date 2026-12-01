@@ -28,7 +28,7 @@ hl.bind(mainMod .. " + SHIFT + R", on("scrolling", "colresize -conf"))
 hl.bind(mainMod .. " + CTRL + h", on("scrolling", "swapcol l"))
 hl.bind(mainMod .. " + CTRL + l", on("scrolling", "swapcol r"))
 
--- Monocle binds: cycle the windows on a monocle workspace (SUPER+S zellij).
+-- Monocle binds: cycle the windows on a monocle workspace (SUPER+Z zellij).
 -- Hyprland wiki, Monocle Layout, "Quirks": hl.dsp.window.cycle_next() does not
 -- work with monocle, so these use the layout messages.
 hl.bind(mainMod .. " + Tab", on("monocle", "cyclenext"))

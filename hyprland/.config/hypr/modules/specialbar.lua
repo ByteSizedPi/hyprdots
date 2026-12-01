@@ -1,4 +1,4 @@
--- Special workspaces (SUPER+S, SUPER+Y, SUPER+B): a blurred background, so the
+-- Special workspaces (SUPER+Z, SUPER+Y, SUPER+B): a blurred background, so the
 -- normal workspace behind shows only as blur.
 --
 -- Loaded from hyprland.lua AFTER the theme, because every theme sets
