@@ -127,8 +127,14 @@ Drive". Results right after the mount started, with `--vfs-refresh` running:
 - mount ready in 1.1 s (was 36 s on 2026-11-23)
 - `rclone about gdrive:` 1.0 s (was 34.5 s), `stat -f ~/GoogleDrive` 0.39 s
   (was 47.93 s)
-Confirm on the next reboot with `journalctl --user -u fm-warmup -b`, then mark
-this problem solved.
+**Confirmed on reboot 2026-12-01 14:52** (`journalctl --user -u fm-warmup -b`):
+- `GoogleDrive stat -f` 0.36 s (was 47.93 s). **GoogleDrive part SOLVED.**
+- `GoogleDrive depth 2` 15.38 s (was 0.01 s). Expected: the earlier 48 s wait
+  had let `--vfs-refresh` fill the cache first. One folder open lists one
+  directory, so a file manager should not stall on this.
+- `network:/// (spawn)` 7.05 s (was 4.04 s). Still the cold GVfs network
+  backend start. The warm-up absorbs it about 25 s after login. A Network
+  click before that can still stall. **Network part stays MITIGATED.**
 
 **Next step:** After the next login, run `journalctl --user -u fm-warmup -b`.
 If a step took seconds there, that step is the cold cost. If all steps are fast
