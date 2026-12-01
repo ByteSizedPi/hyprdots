@@ -8,6 +8,54 @@ Status key: 🟥 OPEN · 🟧 MITIGATED (worked around, root cause unsolved) · 
 
 ---
 
+## 🟧 Zen opened an empty new profile after the 1.25 upgrade, 2026-12-01
+
+**Symptom:** After `dnf upgrade` (2026-12-01 00:46 SAST, `zen-browser`
+1.24.3b → 1.25, copr `sneexy/zen-browser`), Zen showed the first-run screen
+with no tabs and no settings.
+
+**Cause (partly verified):** Zen 1.25 registered as a new install, ID
+`AAC64D4349925A73`, next to the old ID `6977862FCA5BE2EF`. Zen created a new
+profile `~/.zen/bah55ysb.Default (release)-1` and locked the new install to it.
+The real profile `~/.zen/xen9lela.Default (release)` (1.7 GB) was not changed.
+Firefox-based browsers calculate the install ID from the install directory, so
+the package probably moved its install path. **Not verified:** the old path
+(the 1.24.3b package is gone). The new path is `/usr/lib64/zen/`.
+
+**Tried, WORKED:** Close Zen. In `~/.zen/profiles.ini` and
+`~/.zen/installs.ini`, change every `Default=bah55ysb.Default (release)-1` to
+`Default=xen9lela.Default (release)`. Start Zen. The `lock` symlink in
+`xen9lela` then pointed to the new Zen PID. The user confirmed tabs and
+settings came back (2026-12-01).
+
+**Next time:** If a Zen upgrade shows the first-run screen, check
+`~/.zen/installs.ini` for a new install ID before you do anything else. Do not
+use the new profile. After the old tabs are confirmed, close Zen, delete the
+new profile directory, and remove its `[ProfileN]` section from
+`profiles.ini`. Done for `bah55ysb` on 2026-12-01.
+
+---
+
+## 🟩 `hyprctl deprecated-config` flags `on_created_empty` (3 rules), 2026-11-23
+
+**Symptom:** Hyprland 0.57.2 `hyprctl deprecated-config` printed one warning
+for each of the 3 scratchpad workspace rules (zellij, youtube, beeper):
+"use a Lua handler for the "workspace.created" event that checks the
+workspace's .is_empty field".
+
+**Fix:** `hyprland/.config/hypr/modules/scratchpads.lua` now has a
+`launch_on_create` table (workspace name → command) and one
+`hl.on("workspace.created", ...)` handler. The handler runs `hl.exec_cmd`
+when `ws.is_empty` is true. The workspace rules keep only `workspace` (and
+`layout` for zellij).
+
+**Verified:** `hyprctl deprecated-config` prints "All good!".
+`hyprctl configerrors` is empty. `hyprctl workspaces` shows the name as
+`special:zellij`, so the table keys match. **Not yet verified:** a first
+summon after a fresh login actually launches each app.
+
+---
+
 ## 🟧 Zellij: Ctrl+y needs two presses after a move-mode break-pane, 2026-11-19
 
 **Symptom:** Ctrl+y enters move mode. `[` or `]` (BreakPaneLeft/Right) moves the
@@ -20,6 +68,12 @@ nothing while in move mode. Every other mode toggles on its own key.
 
 **Tried:** changed the move-mode exit bind from Ctrl+h to Ctrl+y, so Ctrl+y
 toggles. Not yet confirmed that this removes the double press.
+
+**2026-11-29:** `config.kdl` no longer uses `clear-defaults=true`. The keybinds
+block is now zellij defaults plus a short override list (Ctrl y move mode,
+move-mode `[` `]`, tmux mode removed). A pty test in a throwaway session showed
+Ctrl y enters MOVE and a second Ctrl y returns to NORMAL. The break-pane double
+press is not retested.
 
 **Not verified:** why the first Ctrl+y is lost. Two hypotheses (zellij 0.45.1):
 (a) the client stays in move mode after BreakPane* and the new tab's status bar
@@ -1003,6 +1057,16 @@ reporting the lid **open**.
 
 **Fix applied:** `/etc/libinput/local-overrides.quirks` marks the Lid Switch
 `AttrLidSwitchReliability=write_open` (logged in [../SYSTEM.md](../SYSTEM.md)).
+
+**Correction 2026-11-20:** the quirk **never applied** before this date. The
+file had `MatchBus=host`, which libinput rejects. libinput then dropped every
+quirk file (stock ones too). Hyprland logged `[libinput] Failed to load the
+device quirks …` at each start. Removed the `MatchBus` line. Verified with
+`sudo timeout 2 libinput debug-events --verbose`: no quirk error, and
+`Lid Switch: will write switch open events`. Any earlier test of this quirk
+against the dead tty1 screen is **invalid** and needs a repeat.
+**Lesson:** after any quirk edit, run the verify command above. A bad key or
+value fails the whole quirk database silently, not only the one section.
 
 **Uncertain:** likely **not** the real cause of the dead screen — the holder
 showed eDP staying `enabled` while still dark (see the OPEN item). May be a
@@ -2288,3 +2352,18 @@ Not a zellij bug.
 **Tried:** nothing yet. Candidate fixes: `post_command_discovery_hook` in
 `config.kdl` to rewrite the serialized command (untested), or turn pane frames
 back on so the hint shows.
+
+**Related: prompt lands mid-screen or at the bottom after resurrection
+(diagnosed 2026-11-29, not fixed).** `serialize_pane_viewport true` in
+`config.kdl` makes zellij save each shell pane's viewport to
+`~/.cache/zellij/contract_version_1/session_info/main/initial_contents_N`. Each
+file holds the full viewport height (54 lines, most of them blank padding).
+On resurrection zellij replays those 54 lines into the pane, then starts zsh.
+The new two-line `bira` prompt therefore prints below the replayed lines, a
+few lines down or at the very bottom. `initial_contents_4` shows the old
+prompt lines saved above the padding. Verified by reading the files. Ctrl+C on
+a held command pane closes it, so the sibling pane in the same split resizes.
+That resize then hits the open upstream resize/redraw bug (see "zellij
+resurrection" entry, zellij#3675). Inferred, not reproduced. Candidate fix:
+`serialize_pane_viewport false`, set 2026-11-29 (not yet tested on a resurrection). Ctrl+L failing to clear and a
+cursor/input mismatch are not explained yet.

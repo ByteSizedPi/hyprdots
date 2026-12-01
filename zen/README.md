@@ -84,8 +84,11 @@ window closed:
    2026-10-07).
 7. Sign in to YouTube Music.
 
-Changes to Zen Internet settings in the main profile do not reach this profile.
-Repeat steps 4 and 5 to copy them again.
+**2026-11-26: Zen Internet removed from the main profile** (this machine and
+the Mac `jj@10.42.0.110`). It broke the layout of too many sites. Only the
+ytmusic profile keeps it. Steps 1 and 4 now have no source in the main profile.
+The removed XPI and settings directory are in `~/.zen-internet-backup-2026-11-26/`
+on each machine. Use that copy if you need to rebuild the ytmusic profile.
 
 **Debugging this profile.** Start it by hand with a different `--name`, so the
 window opens on the current workspace, plus WebDriver BiDi:
