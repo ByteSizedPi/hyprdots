@@ -8,6 +8,34 @@ Status key: 🟥 OPEN · 🟧 MITIGATED (worked around, root cause unsolved) · 
 
 ---
 
+## 🟧 Zen opened an empty new profile after the 1.25 upgrade, 2026-12-01
+
+**Symptom:** After `dnf upgrade` (2026-12-01 00:46 SAST, `zen-browser`
+1.24.3b → 1.25, copr `sneexy/zen-browser`), Zen showed the first-run screen
+with no tabs and no settings.
+
+**Cause (partly verified):** Zen 1.25 registered as a new install, ID
+`AAC64D4349925A73`, next to the old ID `6977862FCA5BE2EF`. Zen created a new
+profile `~/.zen/bah55ysb.Default (release)-1` and locked the new install to it.
+The real profile `~/.zen/xen9lela.Default (release)` (1.7 GB) was not changed.
+Firefox-based browsers calculate the install ID from the install directory, so
+the package probably moved its install path. **Not verified:** the old path
+(the 1.24.3b package is gone). The new path is `/usr/lib64/zen/`.
+
+**Tried, WORKED:** Close Zen. In `~/.zen/profiles.ini` and
+`~/.zen/installs.ini`, change every `Default=bah55ysb.Default (release)-1` to
+`Default=xen9lela.Default (release)`. Start Zen. The `lock` symlink in
+`xen9lela` then pointed to the new Zen PID. The user confirmed tabs and
+settings came back (2026-12-01).
+
+**Next time:** If a Zen upgrade shows the first-run screen, check
+`~/.zen/installs.ini` for a new install ID before you do anything else. Do not
+use the new profile. After the old tabs are confirmed, close Zen, delete the
+new profile directory, and remove its `[ProfileN]` section from
+`profiles.ini`. Done for `bah55ysb` on 2026-12-01.
+
+---
+
 ## 🟩 `hyprctl deprecated-config` flags `on_created_empty` (3 rules), 2026-11-23
 
 **Symptom:** Hyprland 0.57.2 `hyprctl deprecated-config` printed one warning
