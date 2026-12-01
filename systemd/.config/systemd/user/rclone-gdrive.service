@@ -17,6 +17,11 @@
 #       stops previewers from requesting exports.
 #   Type=notify
 #       systemd marks the unit started only once the mount is ready.
+#   RCLONE_PASSWORD_COMMAND + wait-unlocked.sh
+#       ~/.config/rclone/rclone.conf is encrypted (2026-12-01). Its password
+#       is in the login keyring (secret-tool: service=rclone config=main).
+#       ExecStartPre waits for the keyring to be unlocked so secret-tool
+#       cannot activate a second, locked ksecretd.
 #   SuccessExitStatus=143
 #       rclone exits 143 on SIGTERM. Without this line, every logout marks
 #       the unit failed.
@@ -27,7 +32,10 @@ Documentation=man:rclone(1)
 
 [Service]
 Type=notify
+TimeoutStartSec=5min
 SuccessExitStatus=143
+Environment="RCLONE_PASSWORD_COMMAND=secret-tool lookup service rclone config main"
+ExecStartPre=%h/dotfiles/scripts/keyring/wait-unlocked.sh 120
 ExecStartPre=/usr/bin/mkdir -p %h/GoogleDrive
 ExecStart=/usr/bin/rclone mount gdrive: %h/GoogleDrive \
     --vfs-cache-mode full \
