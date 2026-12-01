@@ -67,6 +67,120 @@ sets a non-theme key. A dry-run `merge` with catppuccin kept all 9 keys.
 
 ---
 
+## 🟩 restic mount: I/O errors after its SSH connection drops, 2026-12-01
+
+**Symptom:** `ls ~/backups/snapshots` → `Input/output error`, while
+`restic-mount.service` still reports `active`.
+
+**Cause (inferred from timing):** Tailscale SSH was turned on for jjserver at
+about 16:50. That replaced the sshd session that restic's SFTP backend used.
+restic does not exit when its SSH connection dies, so `Restart=on-failure`
+never fires. The same will likely happen after suspend/resume or a network
+change (not yet observed).
+
+**Tried, WORKED (manual):** `systemctl --user restart restic-mount`. The mount
+reconnected through Tailscale SSH (no keys needed) and lists snapshots.
+
+**Fix (2026-12-01): `remotes-reconcile.timer`** runs
+`scripts/remotes/reconcile.sh` 30 s after login and every minute. jjserver
+reachable (TCP 22 on the MagicDNS name) → start `restic-mount`, or restart it
+when its `ssh jjserver -s sftp` child is gone. Unreachable → stop it, so
+`~/backups` is an empty folder, not I/O errors. It also remounts the KDE
+Connect phone. `restic-mount.service` lost its `[Install]` and `Restart=`, so
+one mechanism owns it. `~/.ssh/config` `Host jjserver` has
+`ServerAliveInterval 15` / `ServerAliveCountMax 3`, so a silently dead link
+(suspend) ends the ssh child within 45 s.
+
+**Tested:** simulated unreachable jjserver → mount stopped; real run → started;
+killed the ssh child → `ls snapshots/latest/` gave I/O error → reconcile
+restarted, listing OK; phone unmounted → reconcile remounted.
+
+**Didn't work:** a file listing as the health check. `ls ~/backups/snapshots`
+kept working with the link dead: restic serves the snapshot list (and cached
+trees) from memory.
+
+**Pitfall:** `systemctl --user disable` on a stowed unit removes the stow
+symlink of the unit file itself (systemd treats it as a "linked" unit). Re-run
+`stow systemd` after it, or remove only the `*.wants/` link.
+
+---
+
+## 🟧 Luciole: GVfs SMB shares are read-only, password asked per share, 2026-12-01
+
+**Symptom:** In Luciole, `smb://pve-prod-ts.local/<share>` (from the Avahi
+`_smb._tcp` record) could not create, rename or delete. Every share asked for
+the password again, with no "remember" option.
+
+**Facts (verified):** The server accepts writes: `gio mkdir`, `gio save`, `touch`
+under `/run/user/1000/gvfs/` and Dolphin all worked. `gio info` on the GVfs
+SMB folder reports no `access::can-write` (a local folder reports TRUE).
+**Inferred:** Luciole reads `access::can-write` and treats a missing value as
+read-only. Luciole's login dialog has no save option, and GVfs authenticates
+each share separately.
+
+**Tried, WORKED (workaround):** kernel CIFS automounts at
+`/mnt/pve-prod/<share>` (`SYSTEM.md` → "pve-prod SMB automounts"). Write test
+OK, `access::can-write: TRUE`, first mount 0.31 s. The Avahi `_smb` record was
+removed so Network does not show a read-only duplicate.
+**Not done:** report the missing-attribute handling to Luciole upstream.
+
+---
+
+## 🟩 Secrets: login keyring and private vault, 2026-12-01
+
+**Goal:** no clear-text secrets in `~/.secrets/`. Background services read
+their secrets without a prompt. Private passwords need a fingerprint.
+
+**Design (decided 2026-12-01):**
+- **Tier 1, login keyring = ksecretd** (`kdewallet`, Secret Service). PAM
+  (`pam_kwallet5` in `/etc/pam.d/greetd`) unlocks it at login, in Hyprland
+  too (verified: `Locked = false` on 2026-12-01, so the 14 Oct
+  `pam_kwallet_init` fix works). Holds only secrets that login services need.
+  The wallet key is the login password, so a fingerprint cannot unlock it.
+  It needs no fingerprint, because login already unlocked it.
+- **Tier 2, private vault = KeePassXC 2.8.0** (installed 2026-12-01). First
+  unlock per session with the master password, then "Quick Unlock" through
+  polkit. Polkit uses `system-auth`, which has `pam_fprintd`, so the
+  fingerprint re-unlocks. Holds personal and infra passwords. Not the Secret
+  Service provider: ksecretd keeps `org.freedesktop.secrets`.
+- Rejected: gnome-keyring (second store beside ksecretd that KDE apps still
+  need), KeePassXC as Secret Service (login mounts would wait for a manual
+  unlock), oo7 (only `oo7-cli` in Fedora 44).
+
+**Done:**
+- `secret-tool store … service restic repo pve-prod` (from
+  `~/.secrets/restic-password.txt`, compared byte-for-byte with `cmp`).
+- `~/.config/rclone/rclone.conf` encrypted. Random config password in the
+  keyring (`service rclone config main`). Set with
+  `RCLONE_PASSWORD_CHANGE=1 rclone config encryption set --password-command …`.
+  `rclone-gdrive.service` and `environment.d/rclone.conf` set
+  `RCLONE_PASSWORD_COMMAND`. Clear-text config copies deleted.
+- `scripts/keyring/wait-unlocked.sh`: `ExecStartPre=` for units that use
+  secret-tool. It waits until a process owns `org.freedesktop.secrets` and the
+  default collection is unlocked. It never calls the name before that, so it
+  cannot activate a second, locked ksecretd.
+- `restic-mount.service` (enabled 2026-12-01): `restic mount --no-lock` of
+  `sftp:jjserver:/mnt/raid5/restic` at `~/backups`. Verified: SSH as
+  `jjserver` without prompt, 6 snapshot groups listed, latest 2026-12-01
+  02:01. The repo password is the one pve-prod uses (`/etc/restic/password`),
+  generated 2026-08-15; the user did not remember it.
+- Network view: tailnet hosts published by Avahi. See `SYSTEM.md` → "Avahi:
+  tailnet hosts in Network".
+- Side note: `stow environment` linked an empty, gitignored
+  `environment/secrets/` to `~/secrets`. Link removed. Do not re-stow it
+  without deleting that folder.
+
+**Done 2026-12-01:** KeePassXC vault `~/Passwords.kdbx` (KDBX 4, Basic
+defaults). Entries `iDRAC (pve)`, `jjserver sudo`, `restic repo pve-prod`
+checked against the files with `keepassxc-cli show` (all match), then
+`~/.secrets/` deleted. Note: the filesystem is btrfs, so the deleted blocks
+are not overwritten; `shred` would not help on btrfs either.
+**Open:** confirm that Quick Unlock takes the fingerprint after a lock. The old OAuth client in
+`~/.secrets/google-rclone/` (`…dhj3b4mb…`, 1 Oct) is unused. Delete it in
+the Google Cloud console too.
+
+---
+
 ## 🟧 File manager hangs on first open of Network or GoogleDrive after login, 2026-12-01
 
 **Symptom:** The first click on **Network** or **GoogleDrive** after boot or

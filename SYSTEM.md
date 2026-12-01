@@ -967,7 +967,7 @@ XDG_VIDEOS_DIR="$HOME/videos"
 - `~/projects/` all git repos (`kit/bin/work` needs this name): `clients/`, `internal/`, `kit/`, `personal/ezstream`, `personal/sandbox`, `share2teach`
 - `~/server/` homelab repo, `~/work/` NWUE job (Obsidian vault), `~/masters/` MSc
 - `~/notes/` Obsidian vault (was `~/Documents/Notes`), `~/hobbies/rubiks-cubes`
-- `~/.secrets/` (mode 700) plain-text passwords and the rclone OAuth client
+- `~/.secrets/` removed 2026-12-01. Secrets now live in the login keyring (ksecretd) and the KeePassXC vault `~/Passwords.kdbx`. See `docs/problems.md` → "Secrets: login keyring and private vault"
 - `~/texmf` stays: TeX finds it as the default TEXMFHOME. `~/GoogleDrive` stays: `rclone-gdrive.service` mounts it.
 
 **To reapply:** edit the file to the content above, then run `xdg-user-dirs-update`.
@@ -1037,3 +1037,125 @@ sudo modprobe -r mt76x2u; sudo modprobe xone_dongle
 Then unplug and replug the adapter.
 
 **To undo:** `sudo dnf remove akmod-xone xone xone-firmware kmod-xone-*`, then reboot.
+
+---
+
+## Avahi: tailnet hosts in Network (2026-12-01)
+
+**Why:** The file manager Network view (Luciole, Dolphin) lists DNS-SD services
+that GVfs gets from Avahi. Tailscale does not carry mDNS, so tailnet hosts never
+appear. This laptop publishes static `_sftp-ssh._tcp` records for them. Opening
+one in Network opens `sftp://<user>@<host>-ts.local/`. The `u=` TXT record sets
+the user (GVfs reads it). **Cost, accepted:** Avahi also announces these names
+and their 100.x addresses on whatever LAN the laptop joins.
+
+**`/etc/avahi/hosts`** (block appended, original saved as `/etc/avahi/hosts.bak-20261201`):
+```
+
+# ── Tailnet hosts (added 2026-12-01, see ~/dotfiles/SYSTEM.md) ──
+# Tailscale does not carry mDNS. These names let the records in
+# /etc/avahi/services/tailnet-*.service resolve to tailnet addresses.
+100.68.211.32   jjserver-ts.local
+100.91.183.47   pve-prod-ts.local
+100.65.36.82    pve-ts.local
+100.66.112.68   adguard-ts.local
+100.92.246.108  omarchy-ts.local
+```
+
+**`/etc/avahi/services/tailnet-<host>.service`**, one file per host, root 644.
+Content for jjserver (the others differ only in name and `u=`: pve-prod `u=jj`,
+pve `u=root`, adguard `u=root`, omarchy no `u=` line, so the local user `jj`).
+An `_smb._tcp` record for pve-prod was added and then removed the same day:
+Luciole opened it through GVfs as read-only (see "pve-prod SMB automounts").
+The shares are kernel automounts now:
+```xml
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- Tailnet host for the file manager Network view. Tailscale does not carry
+     mDNS, so this laptop publishes the record itself. See ~/dotfiles/SYSTEM.md
+     "Avahi: tailnet hosts in Network". -->
+<service-group>
+  <name>jjserver (tailnet)</name>
+  <service protocol="ipv4">
+    <type>_sftp-ssh._tcp</type>
+    <port>22</port>
+    <host-name>jjserver-ts.local</host-name>
+    <txt-record>u=jjserver</txt-record>
+  </service>
+</service-group>
+```
+
+**Related, outside `/etc`:** `~/.ssh/config` (not stowed) has `HostKeyAlias`
+blocks for `jjserver-ts.local`, `pve-prod-ts.local` and `pve-ts.local`, so ssh
+reuses the keys already trusted under the old names. Backup
+`~/.ssh/config.bak-20261201`. A second block maps the MagicDNS names
+`jjserver.tail2d486a.ts.net` (User jjserver, HostKeyAlias 100.68.211.32) and
+`pve`/`adguard.tail2d486a.ts.net` (User root) for Tailscale SSH.
+
+**Tailscale SSH (2026-12-01):** `tailscale set --ssh` on jj-laptop, jjserver,
+pve-prod, pve, adguard (LXC 100), pve-tailscale-lxc (LXC 101) and omarchy.
+Live console policy has an `ssh` rule `accept`, `autogroup:member` →
+`autogroup:self`, users `autogroup:nonroot` + `root`. Reviewed copy:
+`~/server/tailscale/policy.hujson`. Verified: `ssh <host>.tail2d486a.ts.net
+hostname` works for all five servers/devices. The S25 (Android) is client only.
+
+**To reapply:** write the files above, then `sudo restorecon -R /etc/avahi` and
+`sudo avahi-daemon --reload`. Check with `gio list network:///`.
+**To undo:** `sudo rm /etc/avahi/services/tailnet-*.service`, restore
+`/etc/avahi/hosts` from the backup, reload Avahi.
+**If a tailnet IP changes:** edit `/etc/avahi/hosts` (`tailscale status` shows them).
+
+---
+
+## pve-prod SMB automounts (2026-12-01)
+
+**Why:** pve-prod shares six folders over Samba, tailnet only
+(`~/server/samba/smb.conf`). Through GVfs, Luciole treated the shares as
+read-only (GVfs SMB does not report `access::can-write`) and asked for the
+password per share. Kernel CIFS automounts give real folders with correct
+write access and no prompts. Luciole supports systemd automounts.
+
+**`/etc/fstab`** (block appended, original saved as `/etc/fstab.bak-20261201`):
+```
+# pve-prod Samba shares over the tailnet (2026-12-01). Automount on first access,
+# unmount after 10 idle min. See ~/dotfiles/SYSTEM.md "pve-prod SMB automounts".
+//pve-prod.tail2d486a.ts.net/<share>  /mnt/pve-prod/<share>  cifs  credentials=/etc/samba/pve-prod.cred,uid=1000,gid=1000,file_mode=0664,dir_mode=0775,vers=3.1.1,noauto,x-systemd.automount,x-systemd.idle-timeout=10min,x-systemd.mount-timeout=20s,_netdev,nofail  0 0
+```
+One line per share: `media`, `photos`, `photos-raw`, `documents`, `audio`,
+`laptop-backups`.
+
+**`/etc/samba/pve-prod.cred`** (root:root 600, SELinux `samba_etc_t`). The user
+wrote it. Format only, the password is in KeePassXC `Samba (pve-prod)`:
+```
+username=jj
+password=<Samba password>
+domain=WORKGROUP
+```
+
+**Also:** `~/.config/gtk-3.0/bookmarks` (not stowed) has
+`file:///mnt/pve-prod pve-prod`, so Luciole and GTK dialogs show it under Places.
+
+**To reapply:** write the two files, then `sudo systemctl daemon-reload &&
+sudo systemctl restart remote-fs.target`. Check: `ls /mnt/pve-prod/media`.
+**If the Samba password changes:** edit `/etc/samba/pve-prod.cred` with
+`sudoedit`. Mounted shares keep the old session until they unmount.
+**Off the tailnet:** opening a share fails after 20 s (`x-systemd.mount-timeout`).
+
+---
+
+## KDE Connect: Galaxy S25 FE (2026-12-01)
+
+Not an `/etc` change. Recorded here because it ties into the sidebar bookmarks.
+
+- Paired `Galaxy S25 FE` (id `41461dfc23644df696c6936cd99201b5`). The phone
+  has the laptop's tailnet IP `100.107.4.99` under **Add devices by IP**, so it
+  reaches the laptop away from home. Tailscale does not carry the broadcast
+  discovery.
+- Phone files: `kdeconnect-cli -n "Galaxy S25 FE" --mount` mounts the phone's
+  storage (sshfs, KDE Connect's own keys) at
+  `/run/user/1000/41461dfc23644df696c6936cd99201b5/storage/emulated/0`.
+  `~/.config/gtk-3.0/bookmarks` has that path as "Galaxy S25 FE".
+  The phone app's **Filesystem expose** setting decides which folders appear.
+- Verified: mount works (`fuse.sshfs`), ping to the phone works.
+- `remotes-reconcile.timer` mounts the phone again within a minute after it
+  comes back (see `docs/problems.md`, restic mount entry).
