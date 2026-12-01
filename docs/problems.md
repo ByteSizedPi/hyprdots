@@ -67,7 +67,7 @@ sets a non-theme key. A dry-run `merge` with catppuccin kept all 9 keys.
 
 ---
 
-## 🟥 File manager hangs on first open of Network or GoogleDrive after login, 2026-12-01
+## 🟧 File manager hangs on first open of Network or GoogleDrive after login, 2026-12-01
 
 **Symptom:** The first click on **Network** or **GoogleDrive** after boot or
 login freezes the file manager long enough for the "not responding" dialog.
@@ -90,7 +90,45 @@ Later clicks are instant. Seen in Dolphin before, and in Luciole.
 `scripts/fm-warmup/warmup.sh` once per login at `Nice=19`, idle CPU and IO.
 The script waits for the network, starts the GVfs volume monitors, spawns the
 network backends, and reads the top two levels of `~/GoogleDrive`. It logs
-each step's time. Result: pending the next login.
+each step's time.
+
+**Result, reboot 2026-12-01 14:21 (no file manager opened):**
+- `network:/// (spawn)` 4.04 s. `gvfs volume monitors` 1.29 s.
+- `GoogleDrive stat -f` **47.93 s**. Listing depth 2 was 0.01 s.
+- rclone answers `statfs` with Drive's About (quota) API call and caches it for
+  `--dir-cache-time`. Right after the warm-up, `rclone about gdrive:` took
+  34.5 s. At 14:24 the same call took 1 s.
+- **Inferred cause (not proven by logs):** `--vfs-refresh` lists the whole
+  drive at login. rclone still uses the shared Google client_id, which has a
+  small quota. Google throttles the About call behind the refresh. A file
+  manager calls `statfs` on the first open (free space), so its UI thread
+  waits 35-48 s and shows "not responding".
+- The warm-up absorbs the slow `statfs` and the 4 s Network spawn about 70 s
+  after login. A file manager opened earlier than that still stalls.
+
+**Candidate fixes, not applied yet:**
+1. Create an own Google client_id (rclone warns the shared ID stops working
+   during 2026). Expected effect: more quota, so refresh and About stop
+   blocking.
+2. Add `--disable About` to `rclone-gdrive.service`. `statfs` then never calls
+   the API. Cost: no real free-space figure for `~/GoogleDrive`.
+3. Add `root_folder_id` to `~/.config/rclone/rclone.conf` (rclone `-vv`
+   suggests it to speed up startup).
+
+**Applied 2026-12-01 14:48: own Google client_id (fix 1).** Google Cloud
+project `rclone`, Drive API on, consent screen External + **published** (Testing
+mode expires tokens after 7 days), OAuth client type **Desktop app**. Values
+written with `rclone config update gdrive client_id … client_secret …`
+(backup `~/.config/rclone/rclone.conf.bak-20261201`), mount stopped, then
+`rclone config reconnect gdrive:` (note the colon; without it rclone uses the
+local backend and says "doesn't support reconnect"). Answer **n** to "Shared
+Drive". Results right after the mount started, with `--vfs-refresh` running:
+- the shared-client_id warning is gone from the log
+- mount ready in 1.1 s (was 36 s on 2026-11-23)
+- `rclone about gdrive:` 1.0 s (was 34.5 s), `stat -f ~/GoogleDrive` 0.39 s
+  (was 47.93 s)
+Confirm on the next reboot with `journalctl --user -u fm-warmup -b`, then mark
+this problem solved.
 
 **Next step:** After the next login, run `journalctl --user -u fm-warmup -b`.
 If a step took seconds there, that step is the cold cost. If all steps are fast
