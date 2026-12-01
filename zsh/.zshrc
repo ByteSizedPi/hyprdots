@@ -188,3 +188,21 @@ if [[ -d ${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hypr ]]; then
 	autoload -Uz add-zsh-hook
 	add-zsh-hook precmd _hypr_refresh_signature
 fi
+
+# Inside zellij, run interactive claude through ~/.claude/bin/claude-pane so
+# that zellij session resurrection resumes the same claude session per pane.
+# Subcommands (claude mcp, claude update, ...) and -p/--print, -h, -v go
+# straight to claude. A prompt argument is used on the first run only.
+# The subcommand list is from `claude --help` (2.1.333). If a new subcommand
+# is missing here, it still works: claude-pane passes the arguments through.
+claude() {
+	local -a subcmds=(agents attach auth auto-mode doctor gateway help import
+		install logs mcp plugin purge respawn rm setup-token stop ultrareview update)
+	if [[ -n ${ZELLIJ:-} && -x ~/.claude/bin/claude-pane ]] \
+		&& (( ! ${subcmds[(Ie)${1:-}]} )) \
+		&& (( ! ${@[(I)(-p|--print|-h|--help|-v|--version)]} )); then
+		~/.claude/bin/claude-pane "$(uuidgen)" "$@"
+	else
+		command claude "$@"
+	fi
+}

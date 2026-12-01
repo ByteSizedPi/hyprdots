@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# claude-pane KEY [claude args...]
+#
+# Runs claude in a zellij pane so that zellij session resurrection brings
+# back the SAME claude session. Zellij saves the foreground command line of
+# each pane. This script stays in the foreground (no exec), so zellij saves
+# "claude-pane KEY", not "claude". The SessionStart hook
+# (~/.claude/hooks/claude-pane-record.sh) writes the current session id for
+# KEY on every start, /clear and /resume. On the next run, this script
+# resumes that session id.
+#
+# Failure handling (the pane must always end up in a working claude):
+#   - no KEY             -> plain claude, nothing is recorded
+#   - state file broken  -> new session
+#   - saved cwd missing  -> stay in the pane cwd
+#   - transcript missing -> new session
+#   - resume exits 1     -> new session ("No conversation found" exits 1)
+#   - claude not on PATH -> found at its install path (see find_claude)
+#   - claude not found   -> error message, then a login shell in the pane
+# A new session replaces the state for KEY through the hook.
+#
+# Plug and play: no PATH setup and no ~/.claude/settings.json edit is
+# needed. Zellij starts this script by absolute path, the script finds the
+# claude binary itself, and it loads the hook with `claude --settings`.
+set -u
+
+note() { printf '\e[33mclaude-pane:\e[0m %s\n' "$*" >&2; }
+
+# Zellij runs resurrected commands with the zellij server environment. That
+# PATH can lack ~/.local/bin, where the native installer puts claude.
+find_claude() {
+    local c
+    for c in "$(command -v claude 2>/dev/null)" \
+        "$HOME/.local/bin/claude" \
+        "$HOME/.claude/local/claude" \
+        "$HOME/.npm-global/bin/claude"; do
+        if [[ -n $c && -x $c ]]; then
+            printf '%s\n' "$c"
+            return 0
+        fi
+    done
+    return 1
+}
+
+if ! claude_bin=$(find_claude); then
+    note "cannot find the claude binary. Install it: curl -fsSL https://claude.ai/install.sh | bash"
+    exec "${SHELL:-/bin/bash}" -l
+fi
+# Give claude and its tools the same PATH an interactive shell would have.
+case ":$PATH:" in
+*":${claude_bin%/*}:"*) ;;
+*) export PATH="${claude_bin%/*}:$PATH" ;;
+esac
+
+# The hook lives next to this script in the stow tree (../hooks).
+hook="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../hooks/claude-pane-record.sh"
+hook=$(readlink -f "$hook")
+
+if [[ $# -eq 0 || -z $1 ]]; then
+    exec "$claude_bin"
+fi
+
+key=$1
+shift
+state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/claude-pane
+state=$state_dir/$key
+export CLAUDE_PANE_KEY=$key
+
+claude() {
+    if [[ -x $hook ]]; then
+        "$claude_bin" --settings "{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$hook\"}]}]}}" "$@"
+    else
+        note "hook $hook is missing, this pane will not resume after a restart"
+        "$claude_bin" "$@"
+    fi
+}
+
+transcript_exists() {
+    [[ -n $(find "$HOME/.claude/projects" -maxdepth 2 -name "$1.jsonl" -print -quit 2>/dev/null) ]]
+}
+
+if [[ -f $state ]]; then
+    sid='' dir=''
+    { read -r sid; read -r dir; } <"$state" 2>/dev/null
+    touch "$state" 2>/dev/null # keep it out of the hook's age-based cleanup
+
+    if [[ -n $dir && -d $dir ]]; then
+        cd "$dir" || true
+    elif [[ -n $dir ]]; then
+        note "saved folder $dir is gone, staying in $PWD"
+    fi
+
+    if [[ ! $sid =~ ^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$ ]]; then
+        note "state file $state has no valid session id, starting a new session"
+    elif ! transcript_exists "$sid"; then
+        note "session $sid has no transcript, starting a new session"
+    else
+        claude --resume "$sid"
+        rc=$?
+        if ((rc != 1)); then
+            exit "$rc"
+        fi
+        note "resume of $sid failed (exit 1), starting a new session"
+    fi
+    rm -f "$state"
+    # Do not repeat the first-run arguments: they may hold an old prompt.
+    claude
+    exit
+fi
+
+claude "$@"
