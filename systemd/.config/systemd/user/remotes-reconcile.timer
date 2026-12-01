@@ -1,0 +1,13 @@
+# Run remotes-reconcile.service 30 s after login, then every minute. After a
+# resume or a Tailscale toggle, the remotes recover within about a minute.
+
+[Unit]
+Description=Reconcile remote mounts every minute
+
+[Timer]
+OnStartupSec=30s
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

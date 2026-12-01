@@ -1,0 +1,40 @@
+# Browse the pve-prod restic snapshots (copy 2, on jjserver) at ~/backups.
+# Read-only FUSE mount. Layout: ~/backups/snapshots/<time>/..., hosts/, tags/.
+# Backup design: ~/server/backup/restic-backup.sh and docs/ARCHITECTURE.md
+# in the server repo.
+#
+#   --no-lock
+#       restic mount normally holds a lock in the repository. pve-prod's
+#       nightly `forget --prune` needs an exclusive lock, and a laptop that
+#       sleeps with the mount open would leave a lock that blocks it. The
+#       cost: if a prune runs while a file here is open, that read can fail.
+#       Refresh and try again.
+#   wait-unlocked.sh
+#       The password comes from the login keyring (secret-tool:
+#       service=restic repo=pve-prod). Wait for the keyring so secret-tool
+#       cannot activate a second, locked ksecretd.
+#   Nice / idle IO
+#       restic loads the repository index at start (CPU and network). It must
+#       not slow the desktop.
+#   No [Install], no Restart=
+#       remotes-reconcile.timer owns this unit: it starts it when jjserver is
+#       reachable, restarts it when the connection dropped (restic keeps
+#       running with I/O errors and never exits), and stops it when jjserver
+#       is gone. See scripts/remotes/reconcile.sh.
+
+[Unit]
+Description=restic mount of pve-prod backups (jjserver) at ~/backups
+Documentation=man:restic(1)
+After=fm-warmup.service
+
+[Service]
+Type=simple
+Environment=RESTIC_REPOSITORY=sftp:jjserver:/mnt/raid5/restic
+Environment="RESTIC_PASSWORD_COMMAND=secret-tool lookup service restic repo pve-prod"
+Environment=RESTIC_CACHE_DIR=%h/.cache/restic
+ExecStartPre=%h/dotfiles/scripts/keyring/wait-unlocked.sh 120
+ExecStartPre=/usr/bin/mkdir -p %h/backups
+ExecStart=/usr/bin/restic mount --no-lock %h/backups
+ExecStopPost=-/usr/bin/fusermount3 -uz %h/backups
+Nice=19
+IOSchedulingClass=idle

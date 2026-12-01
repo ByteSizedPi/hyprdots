@@ -1,0 +1,12 @@
+# Start, repair or stop the on-demand remotes (backups mount, phone) to match
+# what is reachable. See ~/dotfiles/scripts/remotes/reconcile.sh.
+
+[Unit]
+Description=Reconcile remote mounts with device reachability
+
+[Service]
+Type=oneshot
+ExecStart=%h/dotfiles/scripts/remotes/reconcile.sh
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=2min
