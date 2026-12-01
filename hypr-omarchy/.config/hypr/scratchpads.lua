@@ -6,7 +6,8 @@
 -- `hyprctl binds` on 2026-11-25):
 --
 --   home        here          why
---   SUPER+S     SUPER+Z       Omarchy owns SUPER+S (its own scratchpad) and SUPER+ALT+S
+--   SUPER+S     SUPER+Z       Omarchy owns SUPER+S (its own scratchpad) and SUPER+ALT+S;
+--                             master moved to SUPER+Z as well on 2026-12-01
 --   SUPER+Y     SUPER+Y       free (SUPER+SHIFT+Y is Omarchy's YouTube web app)
 --   SUPER+Tab   ALT+Tab       Omarchy's ALT+Tab is cycle_next, which is exactly the
 --                             monocle cycle; SUPER+Tab is Omarchy's next workspace

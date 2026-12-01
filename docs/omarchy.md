@@ -63,7 +63,7 @@ Keys were picked against `hyprctl binds` so no Omarchy default is overridden:
 
 | Home | Here | Why |
 |---|---|---|
-| SUPER+S zellij | **SUPER+Z** | SUPER+S / SUPER+ALT+S are Omarchy's own scratchpad (kept) |
+| SUPER+S zellij (SUPER+Z on master too since 2026-12-01) | **SUPER+Z** | SUPER+S / SUPER+ALT+S are Omarchy's own scratchpad (kept) |
 | SUPER+Y YouTube Music (Zen profile) | SUPER+Y, Omarchy web app (`omarchy-launch-webapp`) | Zen not installed; class `chrome-music.youtube.com__-Default` |
 | SUPER+B Beeper | not set up | x86_64 AppImage; SUPER+B is free if an arm64 build turns up |
 | SUPER+Tab monocle cycle | ALT+Tab (Omarchy's `cycle_next`) | SUPER+Tab is Omarchy's next workspace |
