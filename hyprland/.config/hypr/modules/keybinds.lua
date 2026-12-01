@@ -1,6 +1,8 @@
 local mainMod = "SUPER"
 local terminal = require("lib.terminal")
-local fileManager = "dolphin"
+-- Open $HOME in whatever app is the xdg default for inode/directory
+-- (check with: xdg-mime query default inode/directory).
+local fileManager = "xdg-open " .. os.getenv("HOME")
 
 -- Terminal / apps
 hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd(terminal))
