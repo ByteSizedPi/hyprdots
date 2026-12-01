@@ -4,6 +4,49 @@ This repo is the **single source of truth** for how this machine is configured
 beyond the base Fedora install. Everything not part of the stock distribution
 should be discoverable from here.
 
+## ⚠️ Pending after `git pull` (Fedora desktop) — added 2026-12-01
+
+Commits `24a37b9`, `3c66c15`, `59cf0f5` were made on the Omarchy MacBook
+(branch `omarchy`, see "Other machines" below) and need applying **here**.
+Do these steps, verify, log anything unexpected in `docs/problems.md`, then
+**delete this whole section and commit** (`docs: applied 2026-12-01 pull steps`).
+
+1. **`.zshrc` moved from the `home` package to a new `zsh` package.** After the
+   pull, `~/.zshrc` (and possibly `~/.oh-my-zsh/custom/themes/bira-status.zsh-theme`,
+   or the whole `themes` dir if stow folded it) are **dangling symlinks** into
+   `home/`. New zsh shells start without the config until this is fixed.
+   ```bash
+   cd ~/dotfiles
+   # Inspect first: only remove links that point into dotfiles/home/
+   ls -l ~/.zshrc ~/.oh-my-zsh/custom/themes ~/.oh-my-zsh/custom/themes/bira-status.zsh-theme
+   # remove each dangling link that targets .../dotfiles/home/... (rm the link, never -r a real dir)
+   stow -n -v --no-folding zsh     # dry run: must report no conflicts
+   stow --no-folding zsh
+   stow -R home                    # home now only holds .bashrc, .gitconfig
+   scripts/stow-audit.sh
+   zsh -ic 'alias i sup'           # expect the dnf5 / dnf versions
+   ```
+   `.zshrc` content is unchanged for Fedora except: `i`/`sup` aliases are now
+   inside `if (( $+commands[dnf5] ))`, and it sources `~/.config/zsh/omarchy.zsh`
+   only if present (it is not, on Fedora — that file lives on branch `omarchy`).
+2. **Zellij scratchpad is now SUPER+Z (was SUPER+S); SUPER+S is unbound.**
+   Chosen so both machines share the key (Omarchy owns SUPER+S). In the Hyprland
+   session: `hyprctl reload`, then check `hyprctl binds | grep -B2 -A6 zellij`
+   shows key `z`, and that nothing else claims SUPER+Z. Gestures are unchanged.
+3. **espanso: `keyboard_layout: { layout: us }`** in `config/default.yml`
+   (it couldn't auto-detect the layout under Hyprland). `systemctl --user restart espanso`
+   and check `journalctl --user -u espanso -b | grep -i layout` no longer warns.
+   **Do not** switch `espanso.service` to `graphical-session.target` like the
+   MacBook did — that target never starts under Hyprland here (greetd, no uwsm),
+   so espanso would never start. Keep the wait-loop unit.
+
+## Other machines
+
+Branch **`omarchy`** = MacBook Air M2 (Asahi, Omarchy). It branches off `master`
+and merges `master` back in. Shared, host-safe changes go on `master` first;
+Omarchy-only packages (`hypr-omarchy`, `omarchy`, `systemd-omarchy`,
+`zsh/.config/zsh/omarchy.zsh`) stay on `omarchy`. See `docs/omarchy.md` there.
+
 ## Read this before doing anything
 
 Before diagnosing, configuring, or changing system state, read:
