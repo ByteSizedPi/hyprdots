@@ -8,6 +8,13 @@ should be discoverable from here.
 > desktop described below. Start at **`docs/omarchy.md`** — it lists the stow
 > packages used here and every change outside the stow tree.
 
+## Other machines
+
+Branch **`omarchy`** = MacBook Air M2 (Asahi, Omarchy). It branches off `master`
+and merges `master` back in. Shared, host-safe changes go on `master` first;
+Omarchy-only packages (`hypr-omarchy`, `omarchy`, `systemd-omarchy`,
+`zsh/.config/zsh/omarchy.zsh`) stay on `omarchy`. See `docs/omarchy.md` there.
+
 ## Read this before doing anything
 
 Before diagnosing, configuring, or changing system state, read:
