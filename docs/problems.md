@@ -286,6 +286,34 @@ Hyprland). The portal path was not changed.
 
 ---
 
+## 🟩 Zen downloads and file dialogs failed in Hyprland, 2026-12-02
+
+**Symptom:** In Hyprland, Zen download links did nothing. Upload buttons and
+"Save as" opened no file dialog. The fault existed for weeks.
+
+**Cause (verified):** `~/.config/xdg-desktop-portal/portals.conf` had
+`default=hyprland;kde;gtk` for all desktops. `hyprland.portal` has no
+`FileChooser`, so xdg-desktop-portal picked `kde`. The
+`plasma-xdg-desktop-portal-kde.service.d/not-hyprland.conf` drop-in skips the
+KDE backend in Hyprland, so every call failed ("Could not activate remote peer
+'org.freedesktop.impl.portal.desktop.kde': unit failed", 299 times in 30 days).
+xdg-desktop-portal does not fall back to `gtk` after the failure. Zen has
+`browser.download.useDownloadDir=false`, so every download needs the dialog and
+every download failed.
+
+**Tried, WORKED:** New stow package `xdg-desktop-portal` holds `portals.conf`
+(moved in, unchanged) and a new `hyprland-portals.conf` with
+`default=hyprland;gtk`, `FileChooser=gtk`, `Settings=gtk`. xdg-desktop-portal
+reads `<desktop>-portals.conf` before `portals.conf`, so KDE sessions do not
+change. `systemctl --user restart xdg-desktop-portal`, then a Settings
+`ReadOne` call returned a value with no KDE error in the log. The user
+confirmed downloads and uploads work in Zen after a restart.
+
+**Option not tried:** `luciole-nightly` ships `luciole.portal` (FileChooser
+only). Set `FileChooser=luciole` to get Luciole dialogs.
+
+---
+
 ## 🟧 Zen opened an empty new profile after the 1.25 upgrade, 2026-12-01
 
 **Symptom:** After `dnf upgrade` (2026-12-01 00:46 SAST, `zen-browser`
@@ -1393,6 +1421,11 @@ Mirrors the pattern already used for xwaylandvideobridge and the KDE portal.
 Note: portals.conf `default=hyprland;kde;gtk` is left as-is — the ExecCondition
 is the gate; portals.conf having hyprland listed is still needed so Hyprland
 sessions actually activate the hyprland portal.
+
+**Correction (2026-12-02):** `kde` in `portals.conf` was NOT harmless. In
+Hyprland it caught every FileChooser and Settings call, and the KDE backend is
+blocked there. Fixed with `hyprland-portals.conf`. See "Zen downloads and file
+dialogs failed in Hyprland".
 
 ---
 
