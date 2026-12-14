@@ -1,0 +1,12 @@
+[Desktop Entry]
+# Stable handler name owned by dotfiles. The Zen package renamed its own
+# desktop file twice (zen-browser.desktop -> app.zen_browser.zen.desktop in
+# 1.25, back in 1.26b). mimeapps.list points here, so a rename cannot break it.
+Type=Application
+Name=Zen Browser
+Exec=/usr/bin/zen-browser %u
+Icon=zen-browser
+Terminal=false
+NoDisplay=true
+StartupWMClass=zen
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/about;x-scheme-handler/unknown;

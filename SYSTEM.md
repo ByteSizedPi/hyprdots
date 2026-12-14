@@ -1143,6 +1143,57 @@ sudo systemctl restart remote-fs.target`. Check: `ls /mnt/pve-prod/media`.
 
 ---
 
+## `/etc/systemd/system/cifs-before-sleep.service` (2026-12-02)
+
+**Why:** On 2026-12-02 a suspend hung for 39 min. NetworkManager took the Wi-Fi
+down, then the kernel pre-suspend sync blocked on the pve-prod CIFS shares
+(`Filesystems sync: 2327.566 seconds`). See `docs/problems.md`, "Suspend hung
+39 min on CIFS sync".
+
+**Why this design:** NetworkManager does not run `pre-down` dispatcher scripts
+on suspend (Red Hat bugs 1238865, 1330694), and a unit `Before=sleep.target`
+runs after the network is gone. So the unit cannot unmount cleanly. It syncs
+the local filesystems itself, force-and-lazy unmounts CIFS (no network
+needed), and sets `/sys/power/sync_on_suspend` to 0 so the kernel sync cannot
+block. The PM maintainer suggests this switch for sync hangs. The automounts
+come back on next access.
+
+**Limits:** hibernate still syncs in the kernel (not used here). The value 0
+stays set after the first sleep. The unit sets it again before every sleep.
+
+```ini
+# Stop network shares from hanging suspend. See ~/dotfiles/SYSTEM.md
+# "cifs-before-sleep.service" and docs/problems.md (2026-12-02).
+#
+# NetworkManager takes the Wi-Fi down as soon as logind announces sleep. Then the
+# kernel syncs every filesystem. A CIFS share with no network blocks that sync
+# (39 min on 2026-12-02). This unit runs after NetworkManager and before the
+# kernel sync, so it cannot do a clean unmount. It does three things instead:
+#   1. sync the local filesystems itself,
+#   2. force + lazy unmount all CIFS shares (no network needed),
+#   3. turn off the kernel's own sync for this suspend (/sys/power/sync_on_suspend).
+[Unit]
+Description=Sync local disks and drop CIFS shares before sleep
+Before=sleep.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=30s
+ExecStart=/bin/sh -c 'for m in $(findmnt -rn -t btrfs,ext4,xfs,vfat -o TARGET); do sync -f "$m"; done'
+ExecStart=-/usr/bin/umount -a -f -l -t cifs,smb3
+ExecStart=/bin/sh -c 'echo 0 > /sys/power/sync_on_suspend'
+
+[Install]
+WantedBy=sleep.target
+```
+
+**To reapply:** `sudo install -m 644 <file> /etc/systemd/system/cifs-before-sleep.service`,
+then `sudo systemctl daemon-reload && sudo systemctl enable cifs-before-sleep.service`.
+**To undo:** `sudo systemctl disable --now cifs-before-sleep.service`, delete the
+file, `echo 1 | sudo tee /sys/power/sync_on_suspend`.
+
+---
+
 ## KDE Connect: Galaxy S25 FE (2026-12-01)
 
 Not an `/etc` change. Recorded here because it ties into the sidebar bookmarks.

@@ -286,6 +286,47 @@ Hyprland). The portal path was not changed.
 
 ---
 
+## 🟥 Suspend hung 39 min on CIFS sync, Hyprland died, 2026-12-02
+
+**Symptom:** Lid closed 13:52. At 14:26 the lid opened to a live desktop with
+no Wi-Fi. At 14:29:07 Hyprland died (blank screen, cursor top left). greetd
+started a new session.
+
+**Timeline (verified in the journal):**
+- 13:52:55 logind starts suspend. NetworkManager goes to sleep and takes
+  `wlp0s20f3` down. Tailscale loses all links.
+- 13:52:56 kernel `PM: suspend entry (s2idle)`, then the kernel syncs
+  filesystems. The CIFS mounts at `/mnt/pve-prod/*` use Tailscale, so the sync
+  blocks ("sends on sock ... stuck for 15 seconds").
+- `systemd-suspend.service.d/nvidia-suspend-nofreeze.conf` (package
+  `xorg-x11-drv-nvidia-power`) sets `SYSTEMD_SLEEP_FREEZE_USER_SESSIONS=false`.
+  User space kept running, so the desktop looked awake while NetworkManager
+  stayed asleep.
+- 14:29:07 Hyprland exits with no coredump and no error in `hyprland.log`.
+  The last log lines are a modeset on HDMI-A-1 and two "Cannot commit when a
+  page-flip is awaiting". Cause of the exit: NOT known.
+- 14:29:08 `xdg-desktop-portal-hyprland` SIGSEGV in its destructor
+  (`CPortalManager::~CPortalManager`). This is a result of the compositor exit,
+  not a cause. kwalletd6, kded6, kdeconnect, kmtpd5,
+  plasma-kactivitymanagerd and xdg-desktop-portal-gtk exit for the same reason.
+- 14:31:40 user runs `sudo ip link set wlp0s20f3 up`.
+- 14:31:44 kernel `Filesystems sync: 2327.566 seconds`. The machine then
+  really suspends and resumes at 14:32:00. NetworkManager wakes and connects.
+
+**Not related:** the 2026-12-02 `hyprland-portals.conf` change.
+
+**Research (2026-12-02):** NetworkManager does not run `pre-down` dispatcher
+scripts on suspend (Red Hat bugs 1238865, 1330694). A `system-sleep` hook or a
+`Before=sleep.target` unit runs after the network is down, so a clean unmount
+is not possible there. The kernel has `/sys/power/sync_on_suspend` to skip the
+pre-suspend sync.
+
+**Fix (written, test pending):** `/etc/systemd/system/cifs-before-sleep.service`
+(full content in `SYSTEM.md`). It syncs local filesystems, runs
+`umount -a -f -l -t cifs,smb3`, and sets `sync_on_suspend` to 0.
+
+---
+
 ## 🟩 Zen downloads and file dialogs failed in Hyprland, 2026-12-02
 
 **Symptom:** In Hyprland, Zen download links did nothing. Upload buttons and
@@ -311,6 +352,39 @@ confirmed downloads and uploads work in Zen after a restart.
 
 **Option not tried:** `luciole-nightly` ships `luciole.portal` (FileChooser
 only). Set `FileChooser=luciole` to get Luciole dialogs.
+
+---
+
+## 🟧 Zen "older version" warning after the 1.26b upgrade, 2026-12-14
+
+**Symptom:** After `dnf upgrade` (2026-12-14 10:37 SAST, `zen-browser`
+1.25.1b → 1.26b), Zen showed "Using an older version of Zen Browser can corrupt
+bookmarks and browsing history" and offered to create a new profile.
+
+**Cause (verified):** The copr package moved the install back from
+`/usr/lib64/zen` to `/opt/zen`. The 1.25 build wrote
+`LastVersion=161.0_20261130033836` (a Firefox-style app version) into
+`xen9lela.Default (release)/compatibility.ini`. 1.26b reports app version
+`1.26b`, which compares as older than `161.0`, so Zen called it a downgrade.
+It is not a real downgrade: 1.26b is built on Gecko 162.0 (`platform.ini`
+`Milestone=162.0`), newer than 161.
+
+**Also found:** `profiles.ini` had an empty second profile
+`vynyqvzb.Default Profile` (one file, `times.json`, from 2026-06-15) marked
+`Default=1`. `about:profiles` showed it as the default. `installs.ini` already
+locked both install IDs to `xen9lela`, so Zen never used it.
+
+**Tried, WORKED (user confirmed 2026-12-14):** Close Zen (it was waiting at the
+dialog, PID 2741, no child processes). Back up to `~/zen-backup-20261214/`.
+Delete `compatibility.ini` from `xen9lela` (Zen writes a new one at start).
+Delete `vynyqvzb.Default Profile`. Rewrite `profiles.ini` with `xen9lela` as
+the only profile and `Default=1`. Keep both `[Install…]` sections: 6977862F is
+`/opt/zen`, AAC64D43 is `/usr/lib64/zen`. If the package moves again, the
+lock still points to `xen9lela`.
+
+**Next time:** If Zen shows the downgrade warning after an upgrade, compare
+`compatibility.ini` `LastVersion` with `/opt/zen/platform.ini` `Milestone`
+before you accept anything. Do not create a new profile.
 
 ---
 
@@ -361,6 +435,28 @@ xdg skipped the missing entry and used Firefox.
 **Next time:** After a browser upgrade, if links open in the wrong browser,
 compare the names in `~/.config/mimeapps.list` with
 `ls /usr/share/applications`.
+
+---
+
+## 🟩 Links opened in Firefox again after the 1.26b upgrade, 2026-12-14
+
+**Symptom:** `xdg-settings get default-web-browser` returned
+`org.mozilla.firefox.desktop` again.
+
+**Cause (verified):** The COPR package `zen-browser-1.26b-1.fc44` (installed
+2026-12-14 10:37) ships `/usr/share/applications/zen-browser.desktop` again
+and removes `app.zen_browser.zen.desktop`. `~/.config/mimeapps.list` named the
+removed file, so xdg used Firefox. This is the second rename (see the 1.25
+entry above).
+
+**Tried, WORKED:** Added a desktop file that dotfiles owns:
+`zen/.local/share/applications/zen.desktop` (stowed, `NoDisplay=true`,
+`Exec=/usr/bin/zen-browser %u`). Pointed `~/.config/mimeapps.list` at
+`zen.desktop` with sed and ran
+`xdg-settings set default-web-browser zen.desktop`. `xdg-mime` and `gio mime`
+return `zen.desktop` for http, https and text/html. Backup:
+`~/.config/mimeapps.list.bak-20261214`. A package rename cannot break
+`zen.desktop`. Only a change to `/usr/bin/zen-browser` can break it.
 
 ---
 
