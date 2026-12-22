@@ -8,6 +8,25 @@ Status key: 🟥 OPEN · 🟧 MITIGATED (worked around, root cause unsolved) · 
 
 ---
 
+## 🟩 Loupe opens slowly, 2026-12-22
+
+**Symptom:** Loupe needs more than 2 s to show an image. Gwenview needed 0.26 s
+(one run).
+
+**Cause (verified):** each Loupe start loads all Vulkan drivers. The NVIDIA
+driver wakes the suspended GPU. Time to window with the GPU suspended:
+
+- default: 2.65 s and 2.60 s, GPU goes to `active`
+- `VK_DRIVER_FILES` = Intel only: 0.51 s and 0.57 s, GPU stays `suspended`
+
+**Tried, did NOT work:** `GSK_RENDERER=gl` (2.36 s, the GPU still wakes).
+
+**Tried, WORKED:** new stow package `loupe` (`stow --no-folding loupe`). Its
+desktop file and D-Bus service set `VK_DRIVER_FILES` to the Intel driver. Both
+start paths then needed about 0.51 s. `loupe <file>` in a terminal does not use
+this setting when no Loupe process runs. The desktop file is a copy, so compare
+it with `/usr/share/applications/org.gnome.Loupe.desktop` after large upgrades.
+
 ## 🟩 Images open in a Zen tab, Luciole seems to do nothing, 2026-12-22
 
 **Symptom:** double-click an image in Luciole, and nothing seems to happen.
@@ -22,6 +41,10 @@ image was open as a Zen tab on workspace 1, out of view.
 `image/heic`. `gio open` on a JPEG then opened a Gwenview window.
 `~/.config/mimeapps.list` is not stowed, so repeat this on a fresh machine.
 Backup: `~/.config/mimeapps.list.bak-20261222`.
+
+**Changed later the same day:** the user found the Gwenview controls not
+intuitive and chose Loupe (`sudo dnf install loupe`). Loupe is the default for
+the `image/*` types in its desktop file. Gwenview keeps the others.
 
 ## 🟩 Bar shows over a fullscreen window after idle, 2026-12-17
 

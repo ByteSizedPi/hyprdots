@@ -1,0 +1,4 @@
+# See docs/problems.md, "Loupe opens slowly".
+[D-BUS Service]
+Name=org.gnome.Loupe
+Exec=/usr/bin/env VK_DRIVER_FILES=/usr/share/vulkan/icd.d/intel_icd.x86_64.json /usr/bin/loupe --gapplication-service
