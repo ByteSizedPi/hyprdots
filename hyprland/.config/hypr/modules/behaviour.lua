@@ -46,6 +46,17 @@ hl.config({
 	},
 })
 
+-- Keep a new bar under an existing fullscreen window (2026-12-17). HDMI-A-1
+-- disconnects when DPMS turns it off and on, so Noctalia makes a new bar on wake.
+-- With the default (true), Hyprland draws that new bar over the fullscreen window.
+-- Overlay-layer surfaces (Noctalia panels, notifications, OSDs) still show.
+-- See docs/problems.md, "Bar shows over a fullscreen window after idle".
+hl.config({
+	layers = {
+		allow_new_top_layers_over_existing_fullscreen = false,
+	},
+})
+
 hl.config({
 	debug = {
 		vfr = false,

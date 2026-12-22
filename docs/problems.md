@@ -8,6 +8,47 @@ Status key: 🟥 OPEN · 🟧 MITIGATED (worked around, root cause unsolved) · 
 
 ---
 
+## 🟩 Bar shows over a fullscreen window after idle, 2026-12-17
+
+**Symptom:** a window is fullscreen on HDMI-A-1. The screen goes dark on idle.
+After a mouse move the window is still fullscreen, but the bar shows over it.
+Present since the first Hyprland install, also with waybar.
+
+**Root cause:** the AOC monitor drops its HDMI connection when DPMS turns the
+output off and on. Hyprland handles this as an unplug. The bar is destroyed and
+made again on reconnect. `~/.cache/noctalia/noctalia.log`, 2026-12-17:
+
+- 19:35:36.667 idle behavior `screen-off` resumed
+- 19:35:37.162 `[bar] removing instance for output 83` (disconnected)
+- 19:35:37.910 `[bar] creating #0 "default" on HDMI-A-1`
+
+Fullscreen hides only the `top` layers that exist at that time. Hyprland draws a
+`top` layer that maps later over the fullscreen window, because
+`layers:allow_new_top_layers_over_existing_fullscreen` is `true` by default
+(`CLayerSurface::onMap`, 0.57.2). Any bar is affected, so this is not a Noctalia bug.
+
+**Tried — WORKED:** `allow_new_top_layers_over_existing_fullscreen = false` in
+`hyprland/.config/hypr/modules/behaviour.lua`. Tested with a small layer-shell
+client on the `top` layer over the fullscreen window: alpha 1 with `true`,
+alpha 0 with `false` (`hyprctl layers`, field `a:`). Not yet tested with a real
+idle cycle.
+
+**Repair a bar that is already over the window:** `noctalia msg bar-layer-set
+overlay default HDMI-A-1`, then the same command with `top`.
+
+**Didn't work as a repair or test:** `noctalia msg bar-hide` / `bar-show`. These
+do not unmap the surface, so Hyprland does not evaluate the option again.
+
+**Side effect:** other `top` layer surfaces that open over a fullscreen window
+are now hidden. Noctalia panels (`shell.panel.floating_layer`), notifications and
+OSDs use `overlay`, so they still show. Keep them on `overlay`, and keep the
+panel placements on `floating`.
+
+**Not solved:** the HDMI disconnect on each idle cycle. It also moves workspaces
+between monitors, and it is the trigger for the 2026-09-22 SIGSEGV entry.
+
+---
+
 ## 🟧 Bar: Bluetooth and mic only when active, glyph-only volume and brightness, 2026-12-01
 
 **Goal:** show Bluetooth and the microphone only when active. Show the device
