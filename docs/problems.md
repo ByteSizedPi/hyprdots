@@ -8,6 +8,21 @@ Status key: 🟥 OPEN · 🟧 MITIGATED (worked around, root cause unsolved) · 
 
 ---
 
+## 🟩 Images open in a Zen tab, Luciole seems to do nothing, 2026-12-22
+
+**Symptom:** double-click an image in Luciole, and nothing seems to happen.
+
+**Cause (verified):** `~/.config/mimeapps.list` had no default for `image/*`.
+`xdg-mime` and `gio mime` then returned `app.zen_browser.zen.desktop`.
+`~/.cache/luciole/luciole.log` shows a successful handoff to that handler. The
+image was open as a Zen tab on workspace 1, out of view.
+
+**Tried, WORKED:** `xdg-mime default org.kde.gwenview.desktop <types>` for every
+`image/*` type in `/usr/share/applications/org.kde.gwenview.desktop`, plus
+`image/heic`. `gio open` on a JPEG then opened a Gwenview window.
+`~/.config/mimeapps.list` is not stowed, so repeat this on a fresh machine.
+Backup: `~/.config/mimeapps.list.bak-20261222`.
+
 ## 🟩 Bar shows over a fullscreen window after idle, 2026-12-17
 
 **Symptom:** a window is fullscreen on HDMI-A-1. The screen goes dark on idle.
