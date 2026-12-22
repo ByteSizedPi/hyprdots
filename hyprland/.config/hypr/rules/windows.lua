@@ -24,6 +24,18 @@ hl.window_rule({
 	no_focus = true,
 })
 
+-- Portal 2 (native, XWayland) runs borderless, and Hyprland makes it fullscreen on
+-- the external monitor (2026-12-22). In exclusive fullscreen the game sizes itself
+-- from the whole 3840x1080 X screen, so the image stretches and the mouse is off.
+-- Without this rule the window tiles at 1908x1030, or opens on the laptop panel.
+-- See docs/problems.md, "Portal 2: squashed menus and mouse offset".
+hl.window_rule({
+	name = "portal2-external-fullscreen",
+	match = { class = "^portal2_linux$" },
+	monitor = "HDMI-A-1",
+	fullscreen = true,
+})
+
 -- The Noctalia Settings opacity rule USED TO LIVE HERE. It moved to the theme on
 -- 2026-08-03, for two reasons:
 --

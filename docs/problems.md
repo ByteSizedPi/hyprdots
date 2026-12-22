@@ -551,7 +551,7 @@ shows a stale "normal". (b) the client is in normal mode, the first Ctrl+y
 works, but the status bar does not redraw. Test: after `]`, press `h`. If the
 pane moves, (a) is correct.
 
-## 🟩 Portal 2: squashed menus and mouse offset, 2026-11-11
+## 🟧 Portal 2: squashed menus and mouse offset, 2026-11-11
 
 **Symptom:** the image looked warped. Menu buttons only reacted to clicks
 beside the button.
@@ -585,6 +585,25 @@ while the game ran (inferred, not verified).
 1920x1080, or the launch options `-windowed -noborder -w 1920 -h 1080`.
 The resolution can go back to 3840x1080 if `video.txt` is deleted, because
 the game then picks the full XWayland screen width again.
+
+**Came back, 2026-12-22:** `video.txt` was recreated with 3840x1080 on the first
+launch after a 233 MB game update.
+
+- **Tried, did NOT work:** launch options `-w 1920 -h 1080` with `video.txt` still
+  at 3840x1080, exclusive fullscreen. The image was correct, the mouse was not.
+- **Tried, did NOT work:** `video.txt` at 1920x1080, exclusive fullscreen, full
+  restart, with the same launch options. The image was stretched 2:1 and the user
+  saw glitches on mouse movement. Hyprland had the window on workspace 1 (eDP-1)
+  but at position 1920,0 (HDMI-A-1). So the November fix is not reliable.
+- **Tried, image correct:** borderless. `video.txt` has `setting.fullscreen "0"`,
+  `setting.nowindowborder "1"`, 1920x1080. The rule `portal2-external-fullscreen`
+  in `hyprland/.config/hypr/rules/windows.lua` opens the game on HDMI-A-1 and makes
+  it fullscreen. **Open:** the user has not confirmed the mouse yet.
+- **GPU:** without launch options, OpenGL in the Steam Flatpak uses the Intel GPU.
+  The launch options are now `__NV_PRIME_RENDER_OFFLOAD=1
+  __GLX_VENDOR_LIBRARY_NAME=nvidia %command% -w 1920 -h 1080`. `nvidia-smi` shows
+  `portal2_linux` on the RTX 500.
+- `video.txt` is outside this repo. A game update or a GPU change can reset it.
 
 ---
 
