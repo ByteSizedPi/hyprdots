@@ -350,8 +350,13 @@ change. `systemctl --user restart xdg-desktop-portal`, then a Settings
 `ReadOne` call returned a value with no KDE error in the log. The user
 confirmed downloads and uploads work in Zen after a restart.
 
-**Option not tried:** `luciole-nightly` ships `luciole.portal` (FileChooser
-only). Set `FileChooser=luciole` to get Luciole dialogs.
+**Changed 2026-12-22, WORKED (user confirmed in Zen):** The user wanted Luciole
+dialogs, not GTK dialogs. `hyprland-portals.conf` now has `FileChooser=luciole`.
+`luciole-nightly` ships the backend (`luciole.portal`, FileChooser only). After
+`systemctl --user restart xdg-desktop-portal`, D-Bus started
+`luciole --file-chooser-service` and its FileChooser interface answered.
+Plasma keeps the KDE dialog. **To go back:** set `FileChooser=gtk` and restart
+`xdg-desktop-portal`.
 
 ---
 
